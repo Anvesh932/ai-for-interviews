@@ -1,0 +1,25 @@
+schema: spec-driven
+
+context: |
+  Language: english
+  Project: ai-for-interviews — a personal, interview-ready recreation of an AI-powered HR
+  screening platform. Stack: React (Vite) + FastAPI + MySQL (Docker) + ChromaDB +
+  LangChain/LangGraph + OpenAI + Deepgram. Orchestration with Docker Compose.
+  The project exists to back three resume bullets with working code:
+    1. LLM resume parsing + scoring with embeddings/RAG wired into candidate/application/job tables
+    2. Multi-agent interview orchestration (LangGraph state machine) with guardrails, monitoring, evaluation
+    3. Voice-based interview agents (Deepgram STT/TTS, streaming, concurrent sessions)
+  Every change should be explainable to an interviewer: prefer explicit, well-documented
+  design decisions over clever abstractions. Explainability docs live in docs/ and must
+  stay in sync with specs.
+  Windows development machine; use venvs (.venv) for Python and npm for the frontend.
+  Never commit secrets: real keys live only in .env (gitignored); .env.example holds placeholders.
+
+rules:
+  proposal:
+    - Keep proposals under 400 words
+    - Always state what is out of scope
+  tasks:
+    - Every task ends with a verification step (tests run or build/run check)
+  specs:
+    - Each requirement must be testable by a human running the app or an automated test
