@@ -65,7 +65,9 @@ services:
     working_dir: /app
     command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
     environment:
-      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+      # Server-side only: the Vite dev-server proxy target inside the Compose
+      # network. Browser requests stay same-origin via the /api proxy.
+      VITE_API_BASE_URL: http://backend:8000
     ports:
       - "${FRONTEND_HOST_PORT:-3000}:5173"
     volumes:
