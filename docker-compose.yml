@@ -30,7 +30,8 @@ services:
       - IS_PERSISTENT=TRUE
       - ANONYMIZED_TELEMETRY=FALSE
     healthcheck:
-      test: ["CMD", "/bin/sh", "-c", "wget -qO- http://localhost:8000/api/v2/heartbeat || curl -sf http://localhost:8000/api/v2/heartbeat"]
+      # The chroma image ships neither wget nor curl; bash /dev/tcp works.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8000 && printf 'GET /api/v2/heartbeat HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q 200"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -67,7 +68,7 @@ services:
     environment:
       # Server-side only: the Vite dev-server proxy target inside the Compose
       # network. Browser requests stay same-origin via the /api proxy.
-      VITE_API_BASE_URL: http://backend:8000
+      BACKEND_PROXY_TARGET: http://backend:8000
     ports:
       - "${FRONTEND_HOST_PORT:-3000}:5173"
     volumes:

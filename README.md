@@ -29,9 +29,15 @@ cp .env.example .env        # then fill in API keys
 docker compose up           # starts mysql, chroma, backend, frontend
 ```
 
-- Frontend: http://localhost:3000
+- Frontend: http://localhost:3000 (shows live platform status)
 - Backend API: http://localhost:8000
 - API docs (Swagger): http://localhost:8000/docs
+
+Smoke test: `curl http://localhost:8000/ready` →
+`{"checks":{"mysql":"up","chroma":"up"}}`
+
+Docs: [architecture](docs/architecture.md) · design decisions, port map,
+request flow, and the reasoning behind every infrastructure choice.
 
 ## Repository layout
 

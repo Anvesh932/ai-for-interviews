@@ -1,6 +1,7 @@
-// Same-origin by default: the Vite dev server proxies /api/* to the backend
-// (see vite.config.ts), which avoids CORS in development entirely.
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api";
+// Always same-origin: the Vite dev server proxies /api/* to the backend
+// (see vite.config.ts). The proxy target is server-side configuration
+// (BACKEND_PROXY_TARGET) and must never be read in client code.
+const API_BASE = "/api";
 
 export interface Health {
   status: string;
