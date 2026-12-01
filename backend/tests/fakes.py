@@ -40,6 +40,9 @@ class _FakeResponse:
     def __init__(self, result) -> None:
         self.output_parsed = result
 
+    def model_dump_json(self) -> str:
+        return self.output_parsed.model_dump_json()
+
 
 class FakeOpenAI:
     """Mimics the two client calls the app makes: embeddings.create and

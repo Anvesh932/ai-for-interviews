@@ -112,3 +112,102 @@ class ScoreRead(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+# --- Interview contracts (add-interview-orchestration) ------------------------
+
+
+class PlannedTopics(BaseModel):
+    """LLM output: the interview plan."""
+
+    topics: list[str] = Field(min_length=3, max_length=5)
+
+
+class AnswerEvaluation(BaseModel):
+    """LLM output: judgment of one answer."""
+
+    score: int = Field(ge=0, le=10)
+    feedback: str
+    on_topic: bool
+    red_flags: list[str] = []
+
+
+class InterviewQuestion(BaseModel):
+    """LLM output: the next question for a topic."""
+
+    question: str = Field(min_length=10)
+
+
+class FinalReport(BaseModel):
+    """LLM output: closing judgment of the whole interview."""
+
+    overall_score: int = Field(ge=0, le=100)
+    summary: str
+    strengths: list[str]
+    gaps: list[str]
+    recommendation: Literal["strong_match", "match", "weak_match", "no_match"]
+
+
+class InterviewStart(BaseModel):
+    id: int
+    application_id: int
+    status: str
+    topics: list[str]
+    question: str
+    turn_number: int
+
+
+class InterviewState(BaseModel):
+    id: int
+    application_id: int
+    status: str
+    topics: list[str]
+    current_topic_index: int
+    turn_count: int
+    off_topic_streak: int
+    evaluations: list[AnswerEvaluation]
+    question: str | None
+    report: FinalReport | None
+
+
+class TurnRead(BaseModel):
+    turn_number: int
+    topic: str
+    question: str
+    answer: str | None
+    evaluation: AnswerEvaluation | None
+    asked_at: datetime
+    answered_at: datetime | None
+
+    model_config = {"from_attributes": True}
+
+
+class ReportRead(BaseModel):
+    overall_score: int
+    summary: str
+    strengths: list[str]
+    gaps: list[str]
+    recommendation: str
+    model_used: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class EventRead(BaseModel):
+    node: str
+    input_chars: int
+    output_chars: int
+    latency_ms: int
+    outcome: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AnswerSubmit(BaseModel):
+    answer: str = Field(min_length=1, max_length=5000)
+
+
+class AnswerSubmit(BaseModel):
+    answer: str = Field(min_length=1, max_length=5000)
