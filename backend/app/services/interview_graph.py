@@ -22,7 +22,7 @@ from typing import Callable, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from app.core.ai import AIUnavailableError, get_openai_client, parse_structured
+from app.core.ai import AIUnavailableError, get_llm_client, parse_structured
 from app.schemas.schemas import (
     AnswerEvaluation,
     FinalReport,
@@ -103,7 +103,7 @@ def _llm_call(recorder: Recorder, node: str, schema, system: str, user: str):
     """One monitored LLM call: timing + sizes + outcome recorded per node run."""
     started = time.perf_counter()
     try:
-        client = get_openai_client(f"interview:{node}")
+        client = get_llm_client(f"interview:{node}")
         result = parse_structured(client, schema, system, user)
         recorder(
             node,

@@ -1,9 +1,12 @@
-"""AI provider boundary.
+"""LLM provider boundary.
 
-Every AI feature funnels through here so that "key not configured" is one
-well-defined failure, not scattered AttributeError crashes. Features declare
-what they need and get a configured client or a typed error that the HTTP
-layer maps to 503 with the exact env var name.
+Every LLM feature funnels through here so that "key not configured" is one
+well-defined failure, and so providers can be swapped by config alone. The
+client speaks the OpenAI-compatible chat-completions protocol, which covers
+OpenAI, Groq, Gemini's compatibility layer, OpenRouter, and Ollama.
+
+Structured outputs use `response_format: json_schema` on chat completions —
+the portable subset — with pydantic validation as the real gate.
 """
 
 import openai
@@ -25,28 +28,66 @@ class MissingAIKeyError(RuntimeError):
 
 
 class AIUnavailableError(RuntimeError):
-    """Raised when the provider call itself fails (network, quota, model)."""
+    """Raised when the provider call itself fails (network, quota, schema)."""
 
 
-def get_openai_client(feature: str) -> openai.OpenAI:
-    key = get_settings().openai_api_key
-    if not key:
-        raise MissingAIKeyError("OPENAI_API_KEY", feature)
-    return openai.OpenAI(api_key=key)
+def get_llm_client(feature: str) -> openai.OpenAI:
+    settings = get_settings()
+    if not settings.llm_api_key:
+        raise MissingAIKeyError("LLM_API_KEY", feature)
+    return openai.OpenAI(api_key=settings.llm_api_key, base_url=settings.llm_base_url)
+
+
+def _strict_json_schema(schema: type[BaseModel]) -> dict:
+    """Pydantic JSON schema made strict-mode compatible: every object gets
+    `additionalProperties: false` (required by OpenAI; ignored by others)."""
+    raw = schema.model_json_schema()
+
+    def tighten(node):
+        if isinstance(node, dict):
+            if node.get("type") == "object":
+                node["additionalProperties"] = False
+            for value in node.values():
+                tighten(value)
+        elif isinstance(node, list):
+            for item in node:
+                tighten(item)
+
+    tighten(raw)
+    if "type" not in raw:  # tolerate nested-only schemas
+        raw["type"] = "object"
+    return raw
 
 
 def parse_structured[T: BaseModel](client: openai.OpenAI, schema: type[T], system: str, user: str) -> T:
-    """Call the LLM with structured outputs and return a schema-validated result."""
+    """Call the configured LLM with a JSON-schema structured output and return
+    a pydantic-validated result. Pydantic is the real gate: a provider that
+    ignores or loosens the schema cannot poison the pipeline."""
     settings = get_settings()
     try:
-        response = client.responses.parse(
-            model=settings.openai_model,
-            input=[
+        response = client.chat.completions.create(
+            model=settings.llm_model,
+            messages=[
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
-            text_format=schema,
+            response_format={
+                "type": "json_schema",
+                "json_schema": {
+                    "name": schema.__name__,
+                    "strict": True,
+                    "schema": _strict_json_schema(schema),
+                },
+            },
+            temperature=0,
         )
+        content = response.choices[0].message.content
     except openai.APIError as exc:  # network, quota, model errors — not config
-        raise AIUnavailableError(f"OpenAI call failed: {exc}") from exc
-    return response.output_parsed
+        raise AIUnavailableError(f"LLM call failed: {exc}") from exc
+
+    try:
+        return schema.model_validate_json(content)
+    except Exception as exc:
+        raise AIUnavailableError(
+            f"LLM returned a response violating the {schema.__name__} schema: {exc}"
+        ) from exc

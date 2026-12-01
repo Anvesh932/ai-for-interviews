@@ -1,13 +1,17 @@
-"""Deepgram boundary: speech-to-text and text-to-speech.
+"""Voice provider boundary: speech-to-text and text-to-speech.
 
 Same contract as app/core/ai.py: features declare what they need, get a working
-call or a typed MissingAIKeyError that the HTTP layer maps to 503 naming the
-env var. v1 uses batch REST endpoints — one recorded utterance per turn — with
-websocket streaming documented as the v2 upgrade path (the endpoint contract
-does not change when the transport does).
+call or a typed MissingSpeechKeyError. Both calls are async so the route never
+blocks the event loop on network I/O.
+
+- STT: OpenAI-compatible `/audio/transcriptions` at LLM_BASE_URL — Groq's free
+  whisper-large-v3 by default.
+- TTS: edge-tts (keyless) by default; Deepgram when TTS_PROVIDER=deepgram and
+  its key is set.
 """
 
 import base64
+from typing import Literal
 
 import httpx
 from pydantic import BaseModel
@@ -16,16 +20,17 @@ from app.core.config import get_settings
 
 
 class MissingSpeechKeyError(RuntimeError):
-    def __init__(self) -> None:
-        self.env_var = "DEEPGRAM_API_KEY"
+    def __init__(self, env_var: str = "LLM_API_KEY", feature: str = "voice transcription") -> None:
+        self.env_var = env_var
+        self.feature = feature
         super().__init__(
-            "Feature 'voice interview' requires DEEPGRAM_API_KEY, which is not "
-            "configured. Set it in .env and restart."
+            f"Feature '{feature}' requires {env_var}, which is not configured. "
+            f"Set it in .env and restart."
         )
 
 
 class VoiceProviderError(RuntimeError):
-    """Raised when the Deepgram call itself fails (network, quota, bad audio)."""
+    """Raised when the provider call itself fails (network, quota, bad audio)."""
 
 
 class Transcript(BaseModel):
@@ -38,48 +43,42 @@ class SynthesizedSpeech(BaseModel):
     mimetype: str
 
 
-def _api_key() -> str:
-    key = get_settings().deepgram_api_key
-    if not key:
-        raise MissingSpeechKeyError()
-    return key
-
-
-def transcribe_audio(data: bytes, mimetype: str) -> Transcript:
+async def transcribe_audio(data: bytes, mimetype: str) -> Transcript:
     """Batch STT: one recorded utterance → transcript."""
     settings = get_settings()
+    if not settings.llm_api_key:
+        raise MissingSpeechKeyError()
     try:
-        response = httpx.post(
-            "https://api.deepgram.com/v1/listen",
-            params={"model": "nova-2", "smart_format": "true", "punctuate": "true"},
-            headers={"Authorization": f"Token {_api_key()}", "Content-Type": mimetype},
-            content=data,
-            timeout=60,
-        )
+        async with httpx.AsyncClient(timeout=60) as client:
+            response = await client.post(
+                f"{settings.llm_base_url.rstrip('/')}/audio/transcriptions",
+                headers={"Authorization": f"Bearer {settings.llm_api_key}", "Content-Type": mimetype},
+                params={"model": settings.stt_model},
+                content=data,
+            )
     except httpx.HTTPError as exc:
-        raise VoiceProviderError(f"Deepgram STT unreachable: {exc}") from exc
+        raise VoiceProviderError(f"STT provider unreachable: {exc}") from exc
     if response.status_code != 200:
-        raise VoiceProviderError(f"Deepgram STT failed ({response.status_code}): {response.text[:200]}")
-    results = response.json().get("results", {})
-    channels = results.get("channels", [])
-    alternatives = channels[0].get("alternatives", []) if channels else []
-    if not alternatives or not alternatives[0].get("transcript", "").strip():
+        raise VoiceProviderError(f"STT failed ({response.status_code}): {response.text[:200]}")
+    body = response.json()
+    text = (body.get("text") or "").strip()
+    if not text:
         raise VoiceProviderError("transcription produced no text — is the audio silent?")
-    alt = alternatives[0]
-    return Transcript(text=alt["transcript"].strip(), confidence=float(alt.get("confidence", 0.0)))
+    return Transcript(text=text, confidence=float(body.get("confidence", 0.0) or 0.0))
 
 
-def synthesize_speech(text: str) -> SynthesizedSpeech:
-    """TTS: question text → audio bytes (base64-encoded for the JSON response)."""
+async def _synthesize_deepgram(text: str) -> SynthesizedSpeech:
     settings = get_settings()
+    if not settings.deepgram_api_key:
+        raise MissingSpeechKeyError("DEEPGRAM_API_KEY", "voice synthesis")
     try:
-        response = httpx.post(
-            "https://api.deepgram.com/v1/speak",
-            params={"model": "aura-asteroid-en"},
-            headers={"Authorization": f"Token {_api_key()}", "Content-Type": "application/json"},
-            json={"text": text},
-            timeout=60,
-        )
+        async with httpx.AsyncClient(timeout=60) as client:
+            response = await client.post(
+                "https://api.deepgram.com/v1/speak",
+                params={"model": "aura-asteroid-en"},
+                headers={"Authorization": f"Token {settings.deepgram_api_key}", "Content-Type": "application/json"},
+                json={"text": text},
+            )
     except httpx.HTTPError as exc:
         raise VoiceProviderError(f"Deepgram TTS unreachable: {exc}") from exc
     if response.status_code != 200:
@@ -88,3 +87,31 @@ def synthesize_speech(text: str) -> SynthesizedSpeech:
         audio_base64=base64.b64encode(response.content).decode("ascii"),
         mimetype=response.headers.get("Content-Type", "audio/mp3"),
     )
+
+
+async def _synthesize_edge(text: str) -> SynthesizedSpeech:
+    settings = get_settings()
+    try:
+        import edge_tts
+
+        communicate = edge_tts.Communicate(text, settings.tts_voice)
+        buffer = bytearray()
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                buffer.extend(chunk["data"])
+    except Exception as exc:  # noqa: BLE001 — edge-tts raises assorted network errors
+        raise VoiceProviderError(f"edge-tts synthesis failed: {exc}") from exc
+    if not buffer:
+        raise VoiceProviderError("edge-tts produced no audio")
+    return SynthesizedSpeech(
+        audio_base64=base64.b64encode(bytes(buffer)).decode("ascii"),
+        mimetype="audio/mp3",
+    )
+
+
+async def synthesize_speech(text: str, provider: Literal["edge", "deepgram"] | None = None) -> SynthesizedSpeech:
+    settings = get_settings()
+    chosen = provider or settings.tts_provider
+    if chosen == "deepgram":
+        return await _synthesize_deepgram(text)
+    return await _synthesize_edge(text)

@@ -1,6 +1,6 @@
 """Test doubles: a deterministic fake OpenAI client and a fake embedding fn.
 
-These stub the ONE seam the app defines (app/core/ai.py get_openai_client and
+These stub the ONE seam the app defines (app/core/ai.py get_llm_client and
 the injected embed_fn), so tests run without keys or network.
 """
 
@@ -26,61 +26,46 @@ class FakeEmbeddings:
         return [v / norm for v in vec]
 
 
-class FakeParsedCall:
-    def __init__(self, result) -> None:
-        self._result = result
-        self.input_text = None
-
-    def parse(self, model: str, input: list, text_format):  # noqa: A002 — mirrors openai kwarg
-        self.input_text = input[-1]["content"]
-        return _FakeResponse(self._result)
-
-
-class _FakeResponse:
-    def __init__(self, result) -> None:
-        self.output_parsed = result
-
-    def model_dump_json(self) -> str:
-        return self.output_parsed.model_dump_json()
-
-
 class FakeOpenAI:
-    """Mimics the two client calls the app makes: embeddings.create and
-    responses.parse. Callers configure the parsed results they expect."""
+    """Mimics an OpenAI-compatible chat client for the structured-parse path:
+    chat.completions.create(response_format=json_schema) returns the scripted
+    result serialized as JSON. Parsed results are consumed in order."""
 
     def __init__(self, parsed_results: list) -> None:
         self._results = list(parsed_results)
-        self.embeddings = self._EmbeddingsAPI(self)
-        self.responses = self._ResponsesAPI(self)
+        self.chat = self._ChatAPI(self)
         self.parse_calls: list[str] = []
 
-    class _EmbeddingsAPI:
+    class _ChatAPI:
         def __init__(self, parent) -> None:
-            self._parent = parent
+            self.completions = self._CompletionsAPI(parent)
 
-        def create(self, model: str, input: list):  # noqa: A002
-            vectors = FakeEmbeddings()(input)
+        class _CompletionsAPI:
+            def __init__(self, parent) -> None:
+                self._parent = parent
 
-            class _Item:
-                def __init__(self, embedding) -> None:
-                    self.embedding = embedding
+            def create(self, model: str, messages: list, response_format: dict, temperature: float):
+                parent = self._parent
+                parent.parse_calls.append(messages[-1]["content"])
+                if not parent._results:
+                    raise AssertionError("FakeOpenAI ran out of configured parsed results")
+                result = parent._results.pop(0)
+                return _FakeCompletion(result.model_dump_json())
 
-            class _Data(list):
-                pass
 
-            return _Data(_Item(v) for v in vectors)
+class _FakeCompletion:
+    def __init__(self, content: str) -> None:
+        self.choices = [_FakeChoice(content)]
 
-    class _ResponsesAPI:
-        def __init__(self, parent) -> None:
-            self._parent = parent
 
-        def parse(self, model: str, input: list, text_format):  # noqa: A002
-            parent = self._parent
-            parent.parse_calls.append(input[-1]["content"])
-            if not parent._results:
-                raise AssertionError("FakeOpenAI ran out of configured parsed results")
-            result = parent._results.pop(0)
-            return _FakeResponse(result)
+class _FakeChoice:
+    def __init__(self, content: str) -> None:
+        self.message = _FakeMessage(content)
+
+
+class _FakeMessage:
+    def __init__(self, content: str) -> None:
+        self.content = content
 
 
 def fake_parsed_resume() -> ParsedResume:

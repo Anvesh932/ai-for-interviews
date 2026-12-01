@@ -33,8 +33,9 @@ _load_root_env()
 os.environ["MYSQL_HOST"] = "localhost"
 os.environ["CHROMA_HOST"] = "localhost"
 os.environ["CHROMA_PORT"] = "8001"
+os.environ["CHROMA_COLLECTION"] = "resume-chunks-test"
 os.environ["MYSQL_DATABASE"] = TEST_DB
-os.environ["OPENAI_API_KEY"] = ""  # tests inject fakes instead
+os.environ["LLM_API_KEY"] = ""  # tests inject fakes instead
 
 import pytest  # noqa: E402
 import pytest_asyncio  # noqa: E402
@@ -85,7 +86,7 @@ def fake_ai(monkeypatch):
     fake_client = FakeOpenAI(
         parsed_results=[fake_parsed_resume(), fake_recommendation(88), fake_recommendation(74)]
     )
-    monkeypatch.setattr("app.services.resume_parser.get_openai_client", lambda feature: fake_client)
-    monkeypatch.setattr("app.services.scoring.get_openai_client", lambda feature: fake_client)
+    monkeypatch.setattr("app.services.resume_parser.get_llm_client", lambda feature: fake_client)
+    monkeypatch.setattr("app.services.scoring.get_llm_client", lambda feature: fake_client)
     monkeypatch.setattr("app.api.routes.screening.embed_texts", FakeEmbeddings())
     return fake_client

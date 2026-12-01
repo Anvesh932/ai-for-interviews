@@ -30,7 +30,7 @@ async def voice_answer(
     started = time.perf_counter()
 
     try:
-        transcript = voice.transcribe_audio(data, audio.content_type or "audio/webm")
+        transcript = await voice.transcribe_audio(data, audio.content_type or "audio/webm")
         db.add(_event(db, interview_id, "stt", len(data), len(transcript.text), started, "ok"))
     except MissingSpeechKeyError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -54,7 +54,7 @@ async def voice_answer(
     spoken = last_turn.question if interview.status == "awaiting_answer" and last_turn else "The interview has concluded."
     started_tts = time.perf_counter()
     try:
-        speech = voice.synthesize_speech(spoken)
+        speech = await voice.synthesize_speech(spoken)
         db.add(_event(db, interview_id, "tts", len(spoken), len(speech.audio_base64), started_tts, "ok"))
         await db.commit()
     except MissingSpeechKeyError as exc:

@@ -81,10 +81,10 @@ async def test_score_without_key_returns_503(client, fake_ai, monkeypatch):
     monkeypatch.setattr("app.api.routes.screening.embed_texts", _raising_embed)
     response = await client.post(f"/applications/{application['id']}/score")
     assert response.status_code == 503
-    assert "OPENAI_API_KEY" in response.json()["detail"]
+    assert "LLM_API_KEY" in response.json()["detail"]
 
 
 def _raising_embed(texts):
     from app.core.ai import MissingAIKeyError
 
-    raise MissingAIKeyError("OPENAI_API_KEY", "embeddings")
+    raise MissingAIKeyError("LLM_API_KEY", "embeddings")

@@ -19,19 +19,24 @@ from app.schemas.schemas import (
 def scripted_fakes(monkeypatch, script: list):
     """Install a FakeOpenAI whose parse results are consumed in order."""
     client = FakeOpenAI(parsed_results=script)
-    monkeypatch.setattr("app.services.interview_graph.get_openai_client", lambda feature: client)
+    monkeypatch.setattr("app.services.interview_graph.get_llm_client", lambda feature: client)
     monkeypatch.setattr("app.services.interview_graph.parse_structured", client._parse_structured)
     return client
 
 
-# The graph module imports get_openai_client/parse_structured by value; patch
+# The graph module imports get_llm_client/parse_structured by value; patch
 # the fake onto that namespace directly.
 def _patch(monkeypatch, client):
     def fake_parse_structured(_client_ref, schema, _system, user):
-        # Mirror the real parse_structured contract: return output_parsed.
-        return client.responses.parse("x", [{"content": user}], schema).output_parsed
+        # Mirror the real parse_structured contract: pydantic-validated result.
+        import json as _json
 
-    monkeypatch.setattr("app.services.interview_graph.get_openai_client", lambda feature: client)
+        fake = client.chat.completions.create(
+            model="fake", messages=[{"content": user}], response_format=None, temperature=0
+        )
+        return schema.model_validate_json(fake.choices[0].message.content)
+
+    monkeypatch.setattr("app.services.interview_graph.get_llm_client", lambda feature: client)
     monkeypatch.setattr("app.services.interview_graph.parse_structured", fake_parse_structured)
 
 
@@ -77,7 +82,7 @@ async def _scored_application(client, monkeypatch):
     from tests.fakes import FakeEmbeddings
 
     screening_client = FakeOpenAI(parsed_results=[fake_parsed_resume()])
-    monkeypatch.setattr("app.services.resume_parser.get_openai_client", lambda feature: screening_client)
+    monkeypatch.setattr("app.services.resume_parser.get_llm_client", lambda feature: screening_client)
     fake_embed = FakeEmbeddings()
     monkeypatch.setattr("app.api.routes.screening.embed_texts", fake_embed)
     monkeypatch.setattr("app.services.interview_service.embed_texts", fake_embed)
@@ -218,7 +223,7 @@ async def test_interview_without_resume_rejected(client, monkeypatch):
     from tests.fakes import FakeEmbeddings
 
     screening_client = FakeOpenAI(parsed_results=[])
-    monkeypatch.setattr("app.services.resume_parser.get_openai_client", lambda feature: screening_client)
+    monkeypatch.setattr("app.services.resume_parser.get_llm_client", lambda feature: screening_client)
     fake_embed = FakeEmbeddings()
     monkeypatch.setattr("app.api.routes.screening.embed_texts", fake_embed)
     monkeypatch.setattr("app.services.interview_service.embed_texts", fake_embed)

@@ -1,6 +1,6 @@
 """Retrieval-augmented, rubric-based resume scoring."""
 
-from app.core.ai import get_openai_client, parse_structured
+from app.core.ai import get_llm_client, parse_structured
 from app.schemas.schemas import Recommendation
 from app.services import vector_store
 
@@ -33,5 +33,5 @@ def score_application(resume_text_unused: str, job_description: str, application
         raise ValueError("no resume evidence found in the vector store — re-upload the resume")
     evidence_text = "\n---\n".join(chunk.document for chunk in evidence)
     user = SCORE_USER_TEMPLATE.format(jd=job_description, evidence=evidence_text)
-    client = get_openai_client("resume-scoring")
+    client = get_llm_client("resume-scoring")
     return parse_structured(client, Recommendation, SCORE_SYSTEM_PROMPT, user)

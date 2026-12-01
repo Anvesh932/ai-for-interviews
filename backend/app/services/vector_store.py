@@ -6,14 +6,14 @@ server release. Three operations cover the whole pipeline:
 
 - get_or_create_collection(name) -> collection_id
 - upsert_chunks(collection_id, ids, documents, metadatas, embeddings)
-- query_chunks(collection_id, embedding, n_results, where)
 
-Everything else the app does with the vector store goes through these, so the
+
 surface an interviewer needs to read is ~80 lines.
 """
 
 import hashlib
 import json
+import os
 from dataclasses import dataclass
 
 import httpx
@@ -23,7 +23,9 @@ from app.core.config import get_settings
 TENANT = "default_tenant"
 DATABASE = "default_database"
 
-RESUME_COLLECTION = "resume-chunks"
+# Collection name comes from config so tests can use a separate namespace and
+# never touch the dev data (same lesson as the dedicated test database).
+RESUME_COLLECTION = os.getenv("CHROMA_COLLECTION", "resume-chunks")
 
 
 class VectorStoreError(RuntimeError):

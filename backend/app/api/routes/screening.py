@@ -105,11 +105,17 @@ async def _create_application(
             parsed = parse_resume(resume_text)
             application.parsed_json = json.dumps(parsed.model_dump(), ensure_ascii=False)
             application.parsed_at = application.created_at
+        except MissingAIKeyError:
+            # Application row (with extracted text) is kept; the parsed profile
+            # is absent and scoring will 503 until a key is configured.
+            pass
+        # Embeddings are keyless by default, so evidence is stored even when
+        # the LLM is unavailable — retrieval readiness never depends on a key.
+        try:
             vector_store.ingest_resume_chunks(application.id, resume_text, embed_texts)
             await db.commit()
         except MissingAIKeyError:
-            # Application row (with extracted text) is kept; AI artifacts are
-            # simply absent and scoring will 503 until a key is configured.
+            # Only reachable with EMBEDDINGS_PROVIDER=openai and no key.
             pass
     await db.refresh(application)
     return _to_application_read(application)
@@ -212,7 +218,7 @@ async def score_application(application_id: int, db: AsyncSession = Depends(get_
         strengths_json=json.dumps(recommendation.strengths),
         gaps_json=json.dumps(recommendation.gaps),
         recommendation=recommendation.recommendation,
-        model_used=get_settings().openai_model,
+        model_used=get_settings().llm_model,
     )
     db.add(score)
     await db.commit()

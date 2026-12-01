@@ -20,10 +20,10 @@ from app.services.voice import SynthesizedSpeech, Transcript
 def fake_voice(monkeypatch):
     monkeypatch.setenv("DEEPGRAM_API_KEY", "fake-key")
 
-    def fake_stt(data: bytes, mimetype: str) -> Transcript:
+    async def fake_stt(data: bytes, mimetype: str) -> Transcript:
         return Transcript(text=FAKE_TRANSCRIPTS.pop(0), confidence=0.97)
 
-    def fake_tts(text: str) -> SynthesizedSpeech:
+    async def fake_tts(text: str) -> SynthesizedSpeech:
         return SynthesizedSpeech(
             audio_base64=base64.b64encode(f"AUDIO:{text}".encode()).decode(),
             mimetype="audio/mp3",
@@ -73,14 +73,14 @@ async def test_voice_events_recorded(client, monkeypatch, fake_voice):
 
 
 async def test_voice_without_key_returns_503(client, monkeypatch):
-    monkeypatch.delenv("DEEPGRAM_API_KEY", raising=False)
+    monkeypatch.setenv("LLM_API_KEY", "")  # STT requires it
     start = await _started_interview(client, monkeypatch, [_eval(8)])
     response = await client.post(
         f"/interviews/{start['id']}/voice-answer",
         files={"audio": ("answer.webm", b"fake-audio-bytes", "audio/webm")},
     )
     assert response.status_code == 503
-    assert "DEEPGRAM_API_KEY" in response.json()["detail"]
+    assert "LLM_API_KEY" in response.json()["detail"]
 
 
 async def test_silent_transcription_rejected(client, monkeypatch, fake_voice):
@@ -90,7 +90,7 @@ async def test_silent_transcription_rejected(client, monkeypatch, fake_voice):
     # use a provider error instead for the 422 path.
     from app.services import voice as voice_service
 
-    def silent_stt(data, mimetype):
+    async def silent_stt(data, mimetype):
         from app.services.voice import VoiceProviderError
 
         raise VoiceProviderError("transcription produced no text — is the audio silent?")
@@ -120,7 +120,7 @@ async def test_concurrent_sessions_are_independent(client, monkeypatch, fake_voi
     """Two parallel interview sessions progress interleaved without cross-talk —
     the concurrency claim behind 'shortlisting candidates concurrently'."""
     from tests.fakes import FakeEmbeddings
-    from app.services.resume_parser import get_openai_client  # noqa: F401
+    from app.services.resume_parser import get_llm_client  # noqa: F401
 
     # Second application: reuse the same job, new candidate + resume.
     application_id = await _scored_application(client, monkeypatch)
@@ -148,7 +148,7 @@ async def test_concurrent_sessions_are_independent(client, monkeypatch, fake_voi
     from tests.fakes import fake_parsed_resume
 
     screening2 = FakeOpenAI(parsed_results=[fake_parsed_resume()])
-    monkeypatch.setattr("app.services.resume_parser.get_openai_client", lambda f: screening2)
+    monkeypatch.setattr("app.services.resume_parser.get_llm_client", lambda f: screening2)
     cand_resp = await client.post("/candidates", json={"name": "Second Candidate", "email": "second@example.com"})
     assert cand_resp.status_code == 201
     app2 = (

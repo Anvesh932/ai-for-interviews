@@ -5,7 +5,7 @@ import json
 
 from pypdf import PdfReader
 
-from app.core.ai import get_openai_client, parse_structured
+from app.core.ai import get_llm_client, parse_structured
 from app.schemas.schemas import ParsedResume
 
 MAX_TEXT_CHARS = 50_000
@@ -37,7 +37,7 @@ def extract_text(filename: str, data: bytes) -> str:
 
 
 def parse_resume(resume_text: str) -> ParsedResume:
-    client = get_openai_client("resume-parsing")
+    client = get_llm_client("resume-parsing")
     return parse_structured(client, ParsedResume, PARSE_SYSTEM_PROMPT, resume_text)
 
 
