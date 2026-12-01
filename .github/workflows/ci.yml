@@ -46,9 +46,36 @@ jobs:
             "mysql -h127.0.0.1 -uroot -prootpw -e \
             \"CREATE DATABASE IF NOT EXISTS ai_interviews_test; \
               GRANT ALL PRIVILEGES ON ai_interviews_test.* TO 'app'@'%';\""
+      - name: Wait for services
+        run: |
+          python - <<'EOF'
+          import socket, time, urllib.request
+
+          deadline = time.time() + 60
+          while time.time() < deadline:
+              try:
+                  socket.create_connection(("127.0.0.1", 3306), timeout=3).close()
+                  print("mysql port is open")
+                  break
+              except OSError:
+                  time.sleep(2)
+          else:
+              raise SystemExit("mysql did not become ready in 60s")
+
+          deadline = time.time() + 60
+          while time.time() < deadline:
+              try:
+                  urllib.request.urlopen("http://127.0.0.1:8001/api/v2/heartbeat", timeout=3)
+                  print("chroma is up")
+                  break
+              except Exception:
+                  time.sleep(2)
+          else:
+              raise SystemExit("chroma did not become ready in 60s")
+          EOF
       - name: Run tests
         working-directory: backend
-        run: python -m pytest tests -q
+        run: python -m pytest tests -q --tb=short
 
   frontend-build:
     runs-on: ubuntu-latest
