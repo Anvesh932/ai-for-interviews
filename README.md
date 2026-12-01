@@ -44,8 +44,22 @@ request flow, and the reasoning behind every infrastructure choice.
 - **Screening pipeline (resume bullet 1):** create a job, create a candidate, upload a
   PDF/TXT resume — text extracted, LLM-parsed into structured JSON, chunked and embedded
   into ChromaDB; scoring retrieves evidence by job description and persists a rubric score
-  with full history. Without an `OPENAI_API_KEY` the flow still works up to text
-  extraction; AI steps return an explicit 503.
+  with full history.
+- **Interview orchestration (resume bullet 2):** LangGraph state machine with
+  pure-code control flow, guardrails (answer cap, off-topic early conclude, injection
+  flagging), MySQL checkpointing between turns, and per-node monitoring events.
+- **Voice round-trip (resume bullet 3):** record an answer in the browser, Deepgram/Groq
+  Whisper transcribes it, the same guarded engine evaluates it, the next question is
+  synthesized and played back.
+
+## Free provider stack
+
+The demo runs end-to-end with **one free key** ([console.groq.com](https://console.groq.com)):
+Groq serves the LLM (`llama-3.3-70b-versatile`) and Whisper STT on the same key,
+embeddings are local MiniLM (keyless), TTS is edge-tts (keyless). Any
+OpenAI-compatible provider (OpenAI, Gemini, OpenRouter, Ollama) is a config swap
+(`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`). Without any key, ingestion still works
+(keyless embeddings) and AI steps return an explicit 503 naming the env var.
 
 ```bash
 curl -X POST http://localhost:8000/jobs -H 'Content-Type: application/json' \
@@ -54,7 +68,7 @@ curl -X POST http://localhost:8000/applications -F candidate_id=1 -F job_id=1 -F
 curl -X POST http://localhost:8000/applications/1/score
 ```
 
-Backend tests: `cd backend && .venv/Scripts/python -m pytest tests -q` (13 tests, fake
+Backend tests: `cd backend && .venv/Scripts/python -m pytest tests -q` (27 tests, fake
 LLM/embeddings against real MySQL + Chroma). One-time setup for the test database:
 
 ```bash

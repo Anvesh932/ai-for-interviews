@@ -104,10 +104,10 @@ monitoring: every LLM node writes an interview_events row (sizes, latency, outco
 
 ```
 browser MediaRecorder ─► POST /interviews/{id}/voice-answer (audio file)
-    └─ Deepgram STT (batch, nova-2) ─► transcript
+    └─ STT at LLM_BASE_URL (Groq whisper-large-v3 free / Deepgram) ─► transcript
          └─ interview_service.submit_answer(transcript)   ← guardrails identical
               └─ engine turn: evaluate ─► decide ─► ask | report
-                   └─ next question ─► Deepgram TTS (aura) ─► base64 audio in JSON
+                   └─ next question ─► TTS (edge-tts keyless / Deepgram aura) ─► base64 audio
                         └─ browser <audio> playback
 ```
 
@@ -119,8 +119,9 @@ Two properties worth noticing:
 
 1. **The scoring prompt contains only the JD + retrieved chunks** — never the raw
    resume. Relevance comes from the vector query; that is the RAG contract.
-2. **AI is optional-by-config.** Without `OPENAI_API_KEY`, ingestion still stores
-   extracted text; parsing/scoring return HTTP 503 naming the missing variable.
+2. **AI is optional-by-config.** Without `LLM_API_KEY`, ingestion still stores extracted
+   text and locally-embedded chunks (keyless MiniLM); parsing/scoring/STT return HTTP 503
+   naming the missing variable; TTS is keyless by default (edge-tts).
 
 ## How to run
 
