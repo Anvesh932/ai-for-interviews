@@ -48,13 +48,20 @@ async def transcribe_audio(data: bytes, mimetype: str) -> Transcript:
     settings = get_settings()
     if not settings.llm_api_key:
         raise MissingSpeechKeyError()
+    # Providers infer the audio format from the multipart filename's extension,
+    # so derive one from the mimetype (browsers send e.g. audio/webm with no name).
+    ext = {
+        "audio/webm": "webm", "audio/mpeg": "mp3", "audio/mp4": "m4a",
+        "audio/ogg": "ogg", "audio/wav": "wav", "audio/x-wav": "wav",
+        "audio/opus": "opus", "audio/flac": "flac",
+    }.get(mimetype.split(";", 1)[0].strip().lower(), "webm")
     try:
         async with httpx.AsyncClient(timeout=60) as client:
             response = await client.post(
                 f"{settings.llm_base_url.rstrip('/')}/audio/transcriptions",
-                headers={"Authorization": f"Bearer {settings.llm_api_key}", "Content-Type": mimetype},
-                params={"model": settings.stt_model},
-                content=data,
+                headers={"Authorization": f"Bearer {settings.llm_api_key}"},
+                files={"file": (f"audio.{ext}", data, mimetype)},
+                data={"model": settings.stt_model},
             )
     except httpx.HTTPError as exc:
         raise VoiceProviderError(f"STT provider unreachable: {exc}") from exc

@@ -39,14 +39,26 @@ def get_llm_client(feature: str) -> openai.OpenAI:
 
 
 def _strict_json_schema(schema: type[BaseModel]) -> dict:
-    """Pydantic JSON schema made strict-mode compatible: every object gets
-    `additionalProperties: false` (required by OpenAI; ignored by others)."""
+    """Pydantic JSON schema made strict-mode compatible.
+
+    OpenAI's strict mode (and providers that mirror it, like Groq) requires:
+    - `additionalProperties: false` on every object,
+    - `required` listing EVERY property (optional fields must be expressed as
+      anyOf-with-null in the type instead),
+    - no `default` values in the schema.
+
+    Pydantic's model_json_schema violates all three when models have optional
+    fields, so we rewrite it: every property becomes required and `default`
+    keys are stripped (an absent optional field is just null/missing and the
+    pydantic model still validates)."""
     raw = schema.model_json_schema()
 
     def tighten(node):
         if isinstance(node, dict):
-            if node.get("type") == "object":
+            if "properties" in node:
                 node["additionalProperties"] = False
+                node["required"] = list(node["properties"].keys())
+            node.pop("default", None)
             for value in node.values():
                 tighten(value)
         elif isinstance(node, list):

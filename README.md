@@ -55,7 +55,7 @@ request flow, and the reasoning behind every infrastructure choice.
 ## Free provider stack
 
 The demo runs end-to-end with **one free key** ([console.groq.com](https://console.groq.com)):
-Groq serves the LLM (`llama-3.3-70b-versatile`) and Whisper STT on the same key,
+Groq serves the LLM (`openai/gpt-oss-120b`) and Whisper STT on the same key,
 embeddings are local MiniLM (keyless), TTS is edge-tts (keyless). Any
 OpenAI-compatible provider (OpenAI, Gemini, OpenRouter, Ollama) is a config swap
 (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`). Without any key, ingestion still works

@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     # tier so the demo runs with one free key (or Ollama locally with none).
     llm_base_url: str = "https://api.groq.com/openai/v1"
     llm_api_key: str = ""
-    llm_model: str = "llama-3.3-70b-versatile"
+    llm_model: str = "openai/gpt-oss-120b"
 
     # Embeddings — local sentence-transformers by default (keyless). Set
     # EMBEDDINGS_PROVIDER=openai to use OpenAI embeddings instead.

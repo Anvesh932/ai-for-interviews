@@ -243,7 +243,7 @@ returns a *loud, self-diagnosing* error instead of hanging or lying.
 
 | Capability | Env vars | Free default |
 |---|---|---|
-| LLM | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Groq, llama-3.3-70b-versatile |
+| LLM | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Groq, openai/gpt-oss-120b |
 | Embeddings | `EMBEDDINGS_PROVIDER`, `EMBEDDINGS_MODEL` | local, all-MiniLM-L6-v2 |
 | STT | `STT_MODEL` (at `LLM_BASE_URL`) | whisper-large-v3 (Groq, same key) |
 | TTS | `TTS_PROVIDER`, `TTS_VOICE` | edge-tts, en-US-AriaNeural |

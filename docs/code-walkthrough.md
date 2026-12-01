@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     # LLM — any OpenAI-compatible chat endpoint (Groq free tier by default)
     llm_base_url: str = "https://api.groq.com/openai/v1"
     llm_api_key: str = ""
-    llm_model: str = "llama-3.3-70b-versatile"
+    llm_model: str = "openai/gpt-oss-120b"
 
     # Embeddings — local sentence-transformers by default (keyless)
     embeddings_provider: str = "local"  # "local" | "openai"
@@ -72,8 +72,10 @@ def _strict_json_schema(schema: type[BaseModel]) -> dict:
 
     def tighten(node):
         if isinstance(node, dict):
-            if node.get("type") == "object":
+            if "properties" in node:
                 node["additionalProperties"] = False
+                node["required"] = list(node["properties"].keys())
+            node.pop("default", None)
             for value in node.values():
                 tighten(value)
         elif isinstance(node, list):
@@ -86,8 +88,13 @@ def _strict_json_schema(schema: type[BaseModel]) -> dict:
     return raw
 ```
 
-Why: OpenAI *requires* `additionalProperties: false` on every object in strict
-mode; other providers ignore it. One schema serves both.
+Strict mode is stricter than pydantic, and the real-key run proved it: OpenAI
+strict (and providers that mirror it, like Groq) requires `additionalProperties:
+false` on every object AND `required` to list *every* property — optional
+fields must be expressed as anyOf-with-null types, and `default` values are
+rejected outright. Pydantic's emitted schema violates all three when models
+have optional fields, so the sanitizer rewrites it; the pydantic model still
+validates the response afterwards, so nothing is lost.
 
 `parse_structured` — the single door every LLM feature walks through:
 

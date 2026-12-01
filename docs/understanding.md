@@ -90,7 +90,7 @@ Every AI capability sits behind a config-driven boundary:
 
 | Capability | Free path (default) | Paid path (config change) |
 |---|---|---|
-| LLM | Groq, llama-3.3-70b (free key) | OpenAI / Gemini / OpenRouter / Ollama |
+| LLM | Groq, gpt-oss-120b (free key) | OpenAI / Gemini / OpenRouter / Ollama |
 | Embeddings | local MiniLM (keyless, offline) | OpenAI text-embedding-3-small |
 | STT | Groq whisper-large-v3 (same free key) | any OpenAI-compatible endpoint |
 | TTS | edge-tts (keyless) | Deepgram aura |
