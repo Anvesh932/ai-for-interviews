@@ -21,6 +21,7 @@ from app.schemas.schemas import (
 )
 from app.services import scoring, vector_store
 from app.services.embeddings import embed_texts
+from app.services.resume_parser import extract_text, parse_resume
 
 router = APIRouter(tags=["screening"])
 
@@ -77,7 +78,7 @@ async def _get_application_or_404(application_id: int, db: AsyncSession) -> Appl
 
 async def _create_application(
     candidate_id: int, job_id: int, filename: str | None, data: bytes | None, db: AsyncSession
-) -> Application:
+) -> ApplicationRead:
     if await db.get(Candidate, candidate_id) is None:
         raise HTTPException(status_code=404, detail="candidate not found")
     job = await db.get(Job, job_id)
@@ -87,7 +88,7 @@ async def _create_application(
     resume_text = None
     if data is not None:
         try:
-            resume_text = scoring.extract_text(filename or "resume.txt", data)
+            resume_text = extract_text(filename or "resume.txt", data)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -101,16 +102,17 @@ async def _create_application(
     # Ingestion: parse with the LLM (structured), then chunk + embed + store.
     if resume_text:
         try:
-            parsed = scoring.parse_resume(resume_text)
+            parsed = parse_resume(resume_text)
             application.parsed_json = json.dumps(parsed.model_dump(), ensure_ascii=False)
             application.parsed_at = application.created_at
-            await vector_store.ingest_resume_chunks(application.id, resume_text, embed_texts)
+            vector_store.ingest_resume_chunks(application.id, resume_text, embed_texts)
             await db.commit()
         except MissingAIKeyError:
             # Application row (with extracted text) is kept; AI artifacts are
             # simply absent and scoring will 503 until a key is configured.
             pass
-    return application
+    await db.refresh(application)
+    return _to_application_read(application)
 
 
 @router.post("/applications", response_model=ApplicationRead, status_code=201)
@@ -119,7 +121,7 @@ async def create_application_with_resume(
     job_id: int = Form(...),
     resume: UploadFile | None = File(None),
     db: AsyncSession = Depends(get_db),
-) -> Application:
+) -> ApplicationRead:
     data = await resume.read() if resume is not None else None
     return await _create_application(candidate_id, job_id, resume.filename if resume else None, data, db)
 
@@ -133,6 +135,31 @@ async def list_applications(db: AsyncSession = Depends(get_db)) -> list[Applicat
 @router.get("/applications/{application_id}", response_model=ApplicationRead)
 async def get_application(application_id: int, db: AsyncSession = Depends(get_db)) -> ApplicationRead:
     return _to_application_read(await _get_application_or_404(application_id, db))
+
+
+@router.get("/applications/{application_id}/scores", response_model=list[ScoreRead])
+async def list_scores(application_id: int, db: AsyncSession = Depends(get_db)) -> list[ScoreRead]:
+    await _get_application_or_404(application_id, db)
+    result = await db.execute(
+        select(ResumeScore).where(ResumeScore.application_id == application_id).order_by(ResumeScore.run_number)
+    )
+    scores = []
+    for score in result.scalars():
+        scores.append(
+            ScoreRead(
+                id=score.id,
+                application_id=score.application_id,
+                run_number=score.run_number,
+                overall_score=score.overall_score,
+                criteria=json.loads(score.criteria_json),
+                strengths=json.loads(score.strengths_json),
+                gaps=json.loads(score.gaps_json),
+                recommendation=score.recommendation,
+                model_used=score.model_used,
+                created_at=score.created_at,
+            )
+        )
+    return scores
 
 
 def _to_application_read(application: Application) -> ApplicationRead:
