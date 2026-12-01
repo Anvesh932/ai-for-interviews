@@ -17,8 +17,8 @@ deeply documented project to demonstrate every design decision end to end.
 | Database | MySQL 8 (Docker) | Relational fit for candidates/jobs/interviews |
 | Vector store | ChromaDB (Docker) | Persistent, metadata filtering, zero-infra |
 | AI framework | LangChain / LangGraph | Declarative pipelines and agent graphs |
-| LLM | OpenAI | Parsing, scoring, question generation, evaluation |
-| Voice | Deepgram | Streaming STT/TTS for the voice interview agent |
+| LLM | Groq (OpenAI-compatible) | Parsing, scoring, question generation, evaluation |
+| Voice | Groq Whisper (STT) + edge-tts (TTS) | Batch round-trip; Deepgram & streaming as config/v2 options |
 
 ## Quickstart
 
