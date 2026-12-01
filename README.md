@@ -4,9 +4,8 @@ An AI-powered HR screening platform: LLM resume parsing and scoring, multi-agent
 interview orchestration, and voice-based interview agents — built as a personal,
 deeply documented project to demonstrate every design decision end to end.
 
-> Work in progress. The bootstrap skeleton lands first; the three pillars
-> (resume scoring, interview orchestration, voice agents) follow as separate
-> OpenSpec changes.
+> All three pillars are implemented, tested (27 backend tests, CI on GitHub
+> Actions), and spec-driven via OpenSpec.
 
 ## Stack
 

@@ -18,7 +18,7 @@ raising, and the questions an interviewer is likely to ask.
 | Piece | Where |
 |---|---|
 | PDF/text extraction | `backend/app/services/resume_parser.py` (`extract_text`, pypdf) |
-| LLM structured parsing | `parse_resume` + `app/schemas/schemas.py::ParsedResume` (OpenAI structured outputs) |
+| LLM structured parsing | `parse_resume` + `app/schemas/schemas.py::ParsedResume` (JSON-schema structured outputs via the provider-agnostic boundary, `app/core/ai.py::parse_structured`) |
 | Chunking + embeddings | `backend/app/services/vector_store.py` (`chunk_text`, `ingest_resume_chunks`) |
 | Vector store | `app/services/vector_store.py` — thin httpx wrapper over ChromaDB's HTTP API |
 | Retrieval + rubric scoring | `backend/app/services/scoring.py` + `Recommendation` schema |
@@ -89,7 +89,7 @@ raising, and the questions an interviewer is likely to ask.
 
 | Piece | Where |
 |---|---|
-| Deepgram boundary | `backend/app/services/voice.py` — `transcribe_audio` (STT), `synthesize_speech` (TTS), same loud-failure contract as OpenAI |
+| Voice boundary | `backend/app/services/voice.py` — async `transcribe_audio` (STT at LLM_BASE_URL: Groq Whisper free / Deepgram) + `synthesize_speech` (edge-tts keyless / Deepgram aura), same loud-failure contract as the LLM boundary |
 | Voice round-trip | `backend/app/api/routes/voice.py` — `POST /interviews/{id}/voice-answer`: audio → STT → engine → TTS |
 | Guardrail parity | the engine receives the transcript exactly as a typed answer; nothing bypasses length cap / injection flagging / off-topic streak |
 | Voice monitoring | `stt` and `tts` events recorded like every LLM node |
@@ -108,7 +108,7 @@ raising, and the questions an interviewer is likely to ask.
 
 **Likely interview questions:**
 
-- "How would you make it truly real-time?" → Deepgram websocket streaming, partial
+- "How would you make it truly real-time?" → websocket streaming (Deepgram STT streaming), partial
   transcripts, server-side VAD; the service boundary already isolates the transport
 - "What happens on a bad audio file?" → provider error mapped to 422/502, recorded as a
   failed event, turn not consumed

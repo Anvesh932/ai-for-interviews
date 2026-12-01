@@ -56,6 +56,8 @@ All four services run under Docker Compose (`docker-compose.yml`).
 | Config | pydantic-settings, typed | dotenv + os.getenv | One validated object; typing catches mistakes; AI keys optional-but-loud by design |
 | Frontend build | Vite + TS | CRA, Next.js | CRA deprecated; Next.js SSR unnecessary for an admin tool |
 | CORS in dev | None (same-origin proxy) | Open CORS | Browser talks only to Vite; proxy talks to backend |
+| LLM boundary | chat-completions + JSON schema, config-driven endpoint | OpenAI Responses API | Responses API is OpenAI-only; chat-completions JSON schema is spoken by OpenAI, Groq, Gemini-compat, OpenRouter, Ollama — provider swap is 3 env vars, Pydantic is the real gate |
+| Async engine pool | NullPool | default QueuePool | asyncmy connections bind to their creating event loop; a pooled connection breaks under multiple loops (pytest-asyncio makes one per test) — SQLAlchemy's documented answer for multi-loop processes |
 
 ## Data model (current)
 
@@ -122,6 +124,15 @@ Two properties worth noticing:
 2. **AI is optional-by-config.** Without `LLM_API_KEY`, ingestion still stores extracted
    text and locally-embedded chunks (keyless MiniLM); parsing/scoring/STT return HTTP 503
    naming the missing variable; TTS is keyless by default (edge-tts).
+
+## CI (GitHub Actions)
+
+`.github/workflows/ci.yml` runs on every push/PR:
+
+- **backend-tests**: the 27-test pytest suite against real `mysql:8.4` and
+  `chromadb/chroma` service containers — same one-time test-database grant as
+  local setup, plus readiness waits before tests (Chroma ships no healthcheck)
+- **frontend-build**: `npm ci && npm run build`
 
 ## How to run
 

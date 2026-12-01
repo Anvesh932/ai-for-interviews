@@ -289,6 +289,13 @@ consumer, not the producer).
 
 # Part 7 — Ops: how it runs
 
+CI (`.github/workflows/ci.yml`): every push runs the full pytest suite against
+real MySQL 8.4 and Chroma service containers plus a frontend build. Two lessons
+live in that file: the one-time test-database grant, and readiness waits before
+tests because Chroma's image ships no healthcheck. The CI run also caught the
+NullPool lesson (asyncmy connections bind to their creating event loop) — see
+`docs/code-walkthrough.md` §A8b.
+
 `docker-compose.yml`: mysql 8.4 (healthcheck via `mysqladmin ping`), chroma
 (healthcheck via `/dev/tcp` bash probe — the image has no curl/wget), backend
 (FastAPI + uvicorn, waits for both), frontend (node:20-alpine running Vite,

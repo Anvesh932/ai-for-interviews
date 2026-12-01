@@ -110,6 +110,8 @@ three environment variables, zero code changes.
 - **React + Vite + TypeScript** — the screener UI: jobs, candidates, resume
   upload, score history, interview transcript, record-and-playback voice.
 - **Docker Compose** — MySQL, Chroma, backend, frontend with healthchecks.
+- **GitHub Actions CI** — the full test suite runs against real MySQL/Chroma
+  containers on every push; the badge on the repo is the proof.
 - **pytest — 27 tests** — against real MySQL and Chroma, with the LLM/STT/TTS
   faked at exactly one seam each.
 
