@@ -1,6 +1,6 @@
 # Architecture
 
-Last updated with the `add-interview-orchestration` change. This document is the
+Last updated with the `add-voice-interview-agent` change. This document is the
 10-minute version: what each service is, why it was chosen, and how they talk to
 each other. Deeper per-feature docs land with their OpenSpec changes.
 
@@ -99,6 +99,21 @@ turn:   POST /interviews/{id}/answer
 
 monitoring: every LLM node writes an interview_events row (sizes, latency, outcome)
 ```
+
+## Voice round-trip
+
+```
+browser MediaRecorder ─► POST /interviews/{id}/voice-answer (audio file)
+    └─ Deepgram STT (batch, nova-2) ─► transcript
+         └─ interview_service.submit_answer(transcript)   ← guardrails identical
+              └─ engine turn: evaluate ─► decide ─► ask | report
+                   └─ next question ─► Deepgram TTS (aura) ─► base64 audio in JSON
+                        └─ browser <audio> playback
+```
+
+The engine cannot tell a spoken answer from a typed one — the voice path is a wrapper,
+not a fork. Streaming (websocket partials, barge-in) is the documented v2 upgrade; the
+endpoint contract does not change.
 
 Two properties worth noticing:
 

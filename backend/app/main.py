@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api import health
-from app.api.routes import interviews, screening
+from app.api.routes import interviews, screening, voice
 from app.core.ai import MissingAIKeyError
 from app.core.config import get_settings
 from app.db.session import Base, get_engine
@@ -46,9 +46,16 @@ def create_app() -> FastAPI:
     # forwarding, so backend routes are mounted at the root.
     app.include_router(screening.router)
     app.include_router(interviews.router)
+    app.include_router(voice.router)
 
     @app.exception_handler(MissingAIKeyError)
     async def _missing_key_handler(request: Request, exc: MissingAIKeyError) -> JSONResponse:
+        return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+    from app.services.voice import MissingSpeechKeyError
+
+    @app.exception_handler(MissingSpeechKeyError)
+    async def _missing_speech_key_handler(request: Request, exc: MissingSpeechKeyError) -> JSONResponse:
         return JSONResponse(status_code=503, content={"detail": str(exc)})
 
     return app

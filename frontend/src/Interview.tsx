@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Application } from "./api/screening";
 
 const API_BASE = "/api";
@@ -44,6 +44,10 @@ export default function Interview() {
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     api.listApplications().then(setApplications).catch((e: unknown) => setError(String(e)));
@@ -73,6 +77,60 @@ export default function Interview() {
       }
       const start = await res.json();
       await load(start.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleRecording = async () => {
+    if (recording) {
+      recorderRef.current?.stop();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => chunksRef.current.push(e.data);
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        setRecording(false);
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType });
+        await submitVoice(blob);
+      };
+      recorder.start();
+      recorderRef.current = recorder;
+      setRecording(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const submitVoice = async (blob: Blob) => {
+    if (!snapshot) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.set("audio", blob, "answer.webm");
+      const res = await fetch(`${API_BASE}/interviews/${snapshot.id}/voice-answer`, {
+        method: "POST",
+        body: form,
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({ detail: res.statusText }));
+        throw new Error(body.detail);
+      }
+      const body = await res.json();
+      setSnapshot(body);
+      setAnswer("");
+      // Play the synthesized question back.
+      if (body.question_audio?.audio_base64 && audioRef.current) {
+        audioRef.current.src = `data:${body.question_audio.mimetype};base64,${body.question_audio.audio_base64}`;
+        await audioRef.current.play().catch(() => undefined);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -160,6 +218,20 @@ export default function Interview() {
               <button style={{ margin: "0.5rem 0.25rem", padding: "0.4rem 0.8rem", cursor: "pointer" }} disabled={busy || !answer.trim()} onClick={submit}>
                 Submit answer
               </button>
+              <button
+                style={{
+                  margin: "0.5rem 0.25rem",
+                  padding: "0.4rem 0.8rem",
+                  cursor: "pointer",
+                  background: recording ? "#b91c1c" : undefined,
+                  color: recording ? "#fff" : undefined,
+                }}
+                disabled={busy}
+                onClick={toggleRecording}
+              >
+                {recording ? "■ Stop recording" : "🎤 Record answer"}
+              </button>
+              <audio ref={audioRef} style={{ display: "none" }} />
             </div>
           )}
 

@@ -79,11 +79,38 @@ raising, and the questions an interviewer is likely to ask.
 - "How do you know the interview helped?" → correlate interview reports with final hiring
   decisions; that is the evaluation harness story
 
-## Bullet 3 — Voice interview agents *(planned change)*
+## Bullet 3 — Voice interview agents
 
 > "Built voice-based AI interview agents (speech-to-text, real-time streaming),
 > shortlisting candidates concurrently; added guardrails, LLM evaluation, and
 > monitoring."
 
-Will implement Deepgram streaming STT/TTS with concurrent sessions. Code map lands
-with its change.
+**Code:**
+
+| Piece | Where |
+|---|---|
+| Deepgram boundary | `backend/app/services/voice.py` — `transcribe_audio` (STT), `synthesize_speech` (TTS), same loud-failure contract as OpenAI |
+| Voice round-trip | `backend/app/api/routes/voice.py` — `POST /interviews/{id}/voice-answer`: audio → STT → engine → TTS |
+| Guardrail parity | the engine receives the transcript exactly as a typed answer; nothing bypasses length cap / injection flagging / off-topic streak |
+| Voice monitoring | `stt` and `tts` events recorded like every LLM node |
+| Browser capture | `frontend/src/Interview.tsx` — MediaRecorder record button, playback of the synthesized question |
+
+**Design decisions to talk about:**
+
+- Why batch STT/TTS for v1 with websockets as the documented v2: the endpoint contract
+  (audio in → JSON + audio out) is transport-independent; streaming adds partials and
+  barge-in without touching the engine
+- Why the voice path cannot fork the engine: transcript goes through the same
+  `interview_service.submit_answer`, so guardrails and monitoring apply identically —
+  and there is a test proving injection via voice is flagged
+- Concurrency: sessions are independent HTTP requests over an async backend — no shared
+  state, so parallel candidates work (proven by a two-session interleaved test)
+
+**Likely interview questions:**
+
+- "How would you make it truly real-time?" → Deepgram websocket streaming, partial
+  transcripts, server-side VAD; the service boundary already isolates the transport
+- "What happens on a bad audio file?" → provider error mapped to 422/502, recorded as a
+  failed event, turn not consumed
+- "How do you handle overlapping audio uploads?" → stateless handlers; MySQL row locks
+  per interview id are the only serialization point
