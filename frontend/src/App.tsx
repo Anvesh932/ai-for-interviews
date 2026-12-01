@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchHealth, fetchReadiness, type Readiness } from "./api/health";
+import Interview from "./Interview";
 import Screening from "./Screening";
 
 type State = { health: string | null; readiness: Readiness | null; error: string | null };
@@ -33,7 +34,7 @@ function PlatformStatus() {
 }
 
 export default function App() {
-  const [tab, setTab] = useState<"status" | "screening">("screening");
+  const [tab, setTab] = useState<"status" | "screening" | "interview">("screening");
 
   return (
     <main style={{ fontFamily: "system-ui, sans-serif", maxWidth: 900, margin: "3rem auto", padding: "0 1rem" }}>
@@ -44,12 +45,15 @@ export default function App() {
         <button onClick={() => setTab("screening")} style={{ padding: "0.4rem 1rem", cursor: "pointer", fontWeight: tab === "screening" ? 700 : 400 }}>
           Screening
         </button>
+        <button onClick={() => setTab("interview")} style={{ padding: "0.4rem 1rem", cursor: "pointer", fontWeight: tab === "interview" ? 700 : 400 }}>
+          Interview
+        </button>
         <button onClick={() => setTab("status")} style={{ padding: "0.4rem 1rem", cursor: "pointer", fontWeight: tab === "status" ? 700 : 400 }}>
           Platform status
         </button>
       </nav>
 
-      {tab === "status" ? <PlatformStatus /> : <Screening />}
+      {tab === "status" ? <PlatformStatus /> : tab === "interview" ? <Interview /> : <Screening />}
     </main>
   );
 }

@@ -1,6 +1,6 @@
 # Architecture
 
-Last updated with the `add-resume-scoring` change. This document is the
+Last updated with the `add-interview-orchestration` change. This document is the
 10-minute version: what each service is, why it was chosen, and how they talk to
 each other. Deeper per-feature docs land with their OpenSpec changes.
 
@@ -82,6 +82,22 @@ upload (PDF/TXT) ─► extract text ─► LLM structured parse ─► stored o
 score: JD ─► embed ─► top-k chunks for THIS application (metadata filter)
             └─► LLM rubric (skills / experience / education, evidence-cited)
                 └─► resume_scores row (history preserved, model recorded)
+```
+
+## Interview orchestration (request flow)
+
+```
+start:  POST /applications/{id}/interviews
+          └─ LangGraph.start:  plan_topics ─► ask_question ─► END
+          (state checkpointed to MySQL; status = awaiting_answer)
+
+turn:   POST /interviews/{id}/answer
+          └─ LangGraph.turn:   evaluate_answer ─► decide_next (pure code, no LLM)
+                                   ├─ next topic ─► ask_question ─► END
+                                   └─ conclude ──► generate_report
+          (off-topic streak ≥ 3 or topics exhausted → conclude)
+
+monitoring: every LLM node writes an interview_events row (sizes, latency, outcome)
 ```
 
 Two properties worth noticing:

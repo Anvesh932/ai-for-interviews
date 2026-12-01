@@ -43,13 +43,41 @@ raising, and the questions an interviewer is likely to ask.
 
 ---
 
-## Bullet 2 — Multi-agent interview orchestration *(planned change)*
+## Bullet 2 — Multi-agent interview orchestration
 
 > "Enhanced a multi-agent interview orchestration system, reducing manual
 > screening effort by 40%."
 
-Will be implemented as a LangGraph state machine: ask → evaluate → decide-next-topic
-→ conclude, with guardrails and an evaluation harness. Code map lands with its change.
+**Code:**
+
+| Piece | Where |
+|---|---|
+| LangGraph state machine | `backend/app/services/interview_graph.py` — plan/ask/evaluate/report nodes, conditional `decide_next` edge |
+| Checkpointing (resumability) | `backend/app/services/interview_service.py` — state serialized to MySQL between HTTP turns |
+| Two compiled entry points | `InterviewGraphs.start` (plan→ask) and `.turn` (evaluate→decide→ask\|report), shared nodes |
+| Guardrails | answer length cap, off-topic streak counter (3 → early conclude), injection regex (`contains_injection`) |
+| Monitoring | `interview_events` rows per LLM node: sizes, latency, outcome; `GET /interviews/{id}/events` |
+| API | `backend/app/api/routes/interviews.py` |
+| UI | `frontend/src/Interview.tsx` (transcript, answer box, final report) |
+
+**Design decisions to talk about:**
+
+- Why a graph, not an if/else loop: nodes are single-responsibility LLM steps; the
+  conditional edge is pure code (no LLM), so flow decisions are deterministic and free
+- Why manual DB checkpointing instead of LangGraph's MemorySaver: interviews outlive a
+  process; stateless HTTP; restarts lose nothing (resumability is spec'd)
+- Why one question per topic (structured interviews): fairness, comparability, and a
+  bounded cost model — 3-5 LLM calls per interview
+- Guardrails layered in code, not prompt-only: regex triage + evaluation flags + hard budget
+- Monitoring without leaking prompts: sizes and latency recorded, never raw text
+
+**Likely interview questions:**
+
+- "What happens if the LLM fails mid-interview?" → node failure is recorded as an error
+  event and surfaced as HTTP 502; the turn is not consumed
+- "How would you make this real-time/voice?" → same engine, streaming transport (pillar 3)
+- "How do you know the interview helped?" → correlate interview reports with final hiring
+  decisions; that is the evaluation harness story
 
 ## Bullet 3 — Voice interview agents *(planned change)*
 
