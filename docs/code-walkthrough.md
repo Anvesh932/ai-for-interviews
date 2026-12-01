@@ -402,6 +402,18 @@ def _evidence_for(application, job_description) -> str:
 Same retrieval path as scoring — the interview asks about what the screener
 actually saw. One more consistency property for free.
 
+## A8b. `backend/app/db/session.py` — why NullPool
+
+The async engine is created once per process with `poolclass=NullPool`. That
+looks like a mistake (pools are usually good) and is actually a correctness
+fix with a story: asyncmy connections bind to the event loop that created
+them, so a default QueuePool breaks the moment more than one loop touches the
+engine — pytest-asyncio creates a fresh loop per test, and a pooled connection
+from a previous loop fails with "attached to a different loop". Windows
+happened to mask it; Linux CI exposed it. SQLAlchemy's documented answer for
+multi-loop processes is NullPool, and at this app's scale a per-request
+connection costs nothing meaningful.
+
 ## A9. `backend/app/api/routes/*` — thin, loud, one purpose each
 
 **screening.py** — jobs/candidates/applications/scores. Decisions worth
