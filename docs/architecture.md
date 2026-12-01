@@ -1,6 +1,6 @@
 # Architecture
 
-Last updated with the `bootstrap-project-skeleton` change. This document is the
+Last updated with the `add-resume-scoring` change. This document is the
 10-minute version: what each service is, why it was chosen, and how they talk to
 each other. Deeper per-feature docs land with their OpenSpec changes.
 
@@ -35,7 +35,7 @@ All four services run under Docker Compose (`docker-compose.yml`).
 | MySQL | 3306 | 3306 | Volume `mysql_data` |
 | ChromaDB | 8001 | 8000 | Volume `chroma_data`; persistent mode on |
 
-## Request flow (today)
+## Request flow (bootstrap skeleton)
 
 1. Browser opens `localhost:3000` — Vite serves the React app.
 2. App calls `/api/health` and `/api/ready` **same-origin**; Vite's dev proxy
@@ -57,17 +57,39 @@ All four services run under Docker Compose (`docker-compose.yml`).
 | Frontend build | Vite + TS | CRA, Next.js | CRA deprecated; Next.js SSR unnecessary for an admin tool |
 | CORS in dev | None (same-origin proxy) | Open CORS | Browser talks only to Vite; proxy talks to backend |
 
-## Data model (planned)
-
-Lands with the resume-scoring change; shown here so the skeleton makes sense:
+## Data model (current)
 
 ```
-jobs          ──┐
-applications  ──┼── candidates apply to jobs; each application carries a resume
-candidates    ──┘        │
-interviews    ◄──────────┘── scheduled per application, driven by the LangGraph
-                              agent; scores written back per application
+candidates ──< applications >── jobs
+                  │
+                  └──< resume_scores        (append-only, run_number per row)
+
+applications own the resume:
+  resume_text   — extracted full text (pypdf for PDFs)
+  parsed_json   — LLM structured parse (name, contact, skills, experience, education)
 ```
+
+## Resume pipeline (request flow)
+
+```
+upload (PDF/TXT) ─► extract text ─► LLM structured parse ─► stored on application
+                        │
+                        └─► chunk (~800 chars, 120 overlap) ─► embed (text-embedding-3-small)
+                                   └─► ChromaDB `resume-chunks`
+                                       (metadata: application_id, chunk_index;
+                                        deterministic ids = upsert-safe re-ingestion)
+
+score: JD ─► embed ─► top-k chunks for THIS application (metadata filter)
+            └─► LLM rubric (skills / experience / education, evidence-cited)
+                └─► resume_scores row (history preserved, model recorded)
+```
+
+Two properties worth noticing:
+
+1. **The scoring prompt contains only the JD + retrieved chunks** — never the raw
+   resume. Relevance comes from the vector query; that is the RAG contract.
+2. **AI is optional-by-config.** Without `OPENAI_API_KEY`, ingestion still stores
+   extracted text; parsing/scoring return HTTP 503 naming the missing variable.
 
 ## How to run
 

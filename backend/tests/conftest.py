@@ -4,15 +4,17 @@ Tests run on the host, so the container-style defaults (host "mysql") must be
 overridden with localhost and the credentials from the repo-root .env — set as
 environment variables BEFORE importing app modules, since Settings is cached.
 
-The test database is the same MySQL server but tables are created/dropped per
-session, so tests never depend on (or destroy) local development data.
+Isolation: all tests use the dedicated `ai_interviews_test` database, which
+this fixture creates and wipes (create_all/drop_all per session). Development
+data in `ai_interviews` is never touched. The app user needs
+`GRANT ALL ON ai_interviews_test.*` — see README (one-time setup command).
 """
 
 import os
 from pathlib import Path
 
-# --- environment must be configured before app imports -----------------------
 ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
+TEST_DB = "ai_interviews_test"
 
 
 def _load_root_env() -> None:
@@ -27,22 +29,36 @@ def _load_root_env() -> None:
 
 _load_root_env()
 # Container-style addresses from .env must be forced to localhost: tests run
-# on the host, outside the Compose network.
+# on the host, outside the Compose network. Tests always use TEST_DB.
 os.environ["MYSQL_HOST"] = "localhost"
 os.environ["CHROMA_HOST"] = "localhost"
 os.environ["CHROMA_PORT"] = "8001"
+os.environ["MYSQL_DATABASE"] = TEST_DB
 os.environ["OPENAI_API_KEY"] = ""  # tests inject fakes instead
 
 import pytest  # noqa: E402
 import pytest_asyncio  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
 
+from app.core.config import get_settings  # noqa: E402
 from app.db.session import Base, get_engine  # noqa: E402
 
 
 @pytest_asyncio.fixture
 async def client():
     from app.main import app
+
+    # The test database must exist before create_all; a bare engine URL (no
+    # database) connects at server level.
+    settings = get_settings()
+    server_url = settings.mysql_url.rsplit("/", 1)[0]
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    bootstrap = create_async_engine(server_url)
+    async with bootstrap.begin() as conn:
+        await conn.execute(text(f"CREATE DATABASE IF NOT EXISTS {TEST_DB}"))
+    await bootstrap.dispose()
 
     async with get_engine().begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

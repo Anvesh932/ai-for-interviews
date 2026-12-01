@@ -39,6 +39,29 @@ Smoke test: `curl http://localhost:8000/ready` →
 Docs: [architecture](docs/architecture.md) · design decisions, port map,
 request flow, and the reasoning behind every infrastructure choice.
 
+## What works today
+
+- **Screening pipeline (resume bullet 1):** create a job, create a candidate, upload a
+  PDF/TXT resume — text extracted, LLM-parsed into structured JSON, chunked and embedded
+  into ChromaDB; scoring retrieves evidence by job description and persists a rubric score
+  with full history. Without an `OPENAI_API_KEY` the flow still works up to text
+  extraction; AI steps return an explicit 503.
+
+```bash
+curl -X POST http://localhost:8000/jobs -H 'Content-Type: application/json' \
+  -d '{"title":"ML Engineer","description":"Python, PyTorch, RAG"}'
+curl -X POST http://localhost:8000/applications -F candidate_id=1 -F job_id=1 -F resume=@resume.pdf
+curl -X POST http://localhost:8000/applications/1/score
+```
+
+Backend tests: `cd backend && .venv/Scripts/python -m pytest tests -q` (13 tests, fake
+LLM/embeddings against real MySQL + Chroma). One-time setup for the test database:
+
+```bash
+docker exec aifi-mysql sh -c "mysql -uroot -p\"\$MYSQL_ROOT_PASSWORD\" -e \
+  \"GRANT ALL PRIVILEGES ON ai_interviews_test.* TO '\$MYSQL_USER'@'%';\""
+```
+
 ## Repository layout
 
 ```
