@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ai-for-interviews — Architecture Diagrams</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<style>
+  :root {
+    --fg: #e5e7eb; --muted: #9ca3af; --accent: #60a5fa; --border: #374151;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --fg: #1f2937; --muted: #6b7280; --accent: #2563eb; --border: #e5e7eb; }
+  }
+  html, body { margin: 0; padding: 0; background: transparent; color: var(--fg);
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 8px 48px; }
+  h1 { font-size: 22px; margin: 28px 0 4px; }
+  h2 { font-size: 16px; margin: 40px 0 4px; color: var(--accent); }
+  p.sub { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .diagram { border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    overflow-x: auto; background: transparent; }
+  .legend { font-size: 13px; line-height: 1.7; color: var(--muted); margin-top: 10px; }
+  .legend b { color: var(--fg); }
+  ul { margin: 6px 0 0 18px; padding: 0; }
+  li { margin: 3px 0; }
+  code { background: color-mix(in srgb, var(--fg) 8%, transparent); border-radius: 4px;
+    padding: 1px 5px; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ai-for-interviews — architecture diagrams</h1>
+  <p class="sub">Generated from the code (diagram-generator skill conventions). Three views:
+  system architecture, interview state machine, voice round-trip.</p>
+
+  <h2>1 · System architecture</h2>
+  <p class="sub">Free provider stack: one Groq key covers LLM + STT; embeddings and TTS are keyless.</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart TB
+    subgraph Client["Client — browser :3000"]
+        SPA["React 18 + Vite SPA<br/>screening · interview tabs<br/>MediaRecorder capture + playback"]
+    end
+    subgraph Proxy["Vite dev server"]
+        PROXY["same-origin /api proxy :8000"]
+    end
+    subgraph Backend["FastAPI backend :8000"]
+        direction LR
+        API["API routes<br/>screening · interviews · voice"]
+        RAG["RAG services<br/>resume_parser · scoring<br/>embeddings · vector_store"]
+        ENG["Interview engine<br/>LangGraph state machine<br/>checkpointing · events"]
+        AIB["AI boundary core/ai.py<br/>parse_structured"]
+        VOICE["voice.py<br/>async STT / TTS"]
+        EMBX["local MiniLM 384-d"]
+        VSX["vector_store httpx v2"]
+    end
+    subgraph Stores["Data stores"]
+        direction LR
+        MYSQL[("MySQL 8<br/>domain · state · events")]
+        CHROMA[("ChromaDB<br/>resume-chunks")]
+    end
+    subgraph External["AI providers — free stack"]
+        direction LR
+        GROQ["Groq endpoint<br/>gpt-oss-120b LLM<br/>whisper-large-v3 STT"]
+        EDGE["edge-tts<br/>keyless TTS"]
+    end
+
+    SPA -->|"same-origin /api"| PROXY -->|"HTTP"| API
+    API --> RAG
+    API -->|"start / answer"| ENG
+    API --> VOICE
+    RAG --> AIB
+    ENG -->|"one call per node"| AIB
+    AIB -->|"chat.completions + JSON schema"| GROQ
+    RAG --> EMBX
+    EMBX --> VSX --> CHROMA
+    RAG --> MYSQL
+    ENG -.->|"state + buffered events"| MYSQL
+    API -->|"NullPool"| MYSQL
+    VOICE -->|"multipart STT"| GROQ
+    VOICE -->|"async stream"| EDGE
+</pre></div>
+  <div class="legend">
+    <b>Legend:</b> solid arrow = synchronous call · dotted arrow = async / event-style flow ·
+    blue = data stores · amber = external AI providers · green = provider-agnostic AI boundaries.
+    Every AI touchpoint goes through one of the three green boundaries, so the paid stack
+    (OpenAI, Deepgram) is a config swap, never a code change.
+  </div>
+
+  <h2>2 · Interview state machine (LangGraph)</h2>
+  <p class="sub">The LLM decides <i>what</i> to ask; pure code decides <i>whether</i> the interview continues.</p>
+  <div class="diagram"><pre class="mermaid">
+stateDiagram-v2
+    direction TB
+    [*] --> plan_topics
+    plan_topics --> ask_question: 3-5 topics
+    ask_question --> awaiting_answer
+    awaiting_answer --> evaluate_answer: answer via HTTP
+    evaluate_answer --> decide_next
+    decide_next --> ask_question: next topic · streak < 3
+    decide_next --> generate_report: topics done OR 3-strike off-topic
+    generate_report --> concluded
+    concluded --> [*]
+    note right of decide_next
+        pure code — no LLM
+        5000-char cap enforced in route
+        injection answers flagged, not censored
+    end note
+  </pre></div>
+
+  <h2>3 · Voice round-trip</h2>
+  <p class="sub">Voice is a transport, not a separate brain — the transcribed answer enters the same guarded engine.</p>
+  <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+    autonumber
+    participant U as Candidate browser
+    participant V as voice-answer endpoint
+    participant G as Groq whisper-large-v3
+    participant E as interview engine
+    participant T as edge-tts
+    U->>V: audio file (multipart)
+    V->>G: voice.py STT (async multipart)
+    G-->>V: transcript text
+    V->>E: submit_answer — same guardrails as typed input
+    E->>E: evaluate → decide_next (checkpoint to MySQL)
+    E-->>V: snapshot + next question
+    V->>T: synthesize_speech (async)
+    T-->>V: mp3 bytes
+    V-->>U: JSON snapshot + base64 audio
+  </pre></div>
+
+  <h2>Notes</h2>
+  <div class="legend">
+  <ul>
+    <li><b>Single points of failure:</b> MySQL (all state) and the LLM provider — both loud-failing (503/502), never silent.</li>
+    <li><b>Trust boundary:</b> candidate text/audio is untrusted input; the 5000-char cap and injection regex run before model calls.</li>
+    <li><b>No raw prompts stored</b> — monitoring events carry sizes, latency and outcome only.</li>
+    <li><b>Chroma collection is dimension-locked</b> (384-dim MiniLM); switching embedding providers requires a volume wipe or a new collection name.</li>
+  </ul>
+  </div>
+</div>
+
+<script>
+  const dark = !window.matchMedia("(prefers-color-scheme: light)").matches;
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: dark ? "dark" : "neutral",
+    securityLevel: "loose",
+    flowchart: { htmlLabels: true, curve: "basis" },
+    sequence: { mirrorActors: false },
+  });
+</script>
+</body>
+</html>

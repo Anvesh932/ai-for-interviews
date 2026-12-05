@@ -1,5 +1,9 @@
 # Architecture
 
+> Visual diagrams: [`docs/diagrams/architecture.html`](diagrams/architecture.html)
+> (system architecture, interview state machine, voice round-trip) —
+> Mermaid source in [`docs/diagrams/architecture.mmd`](diagrams/architecture.mmd).
+
 Last updated with the `add-voice-interview-agent` change. This document is the
 10-minute version: what each service is, why it was chosen, and how they talk to
 each other. Deeper per-feature docs land with their OpenSpec changes.

@@ -1,0 +1,42 @@
+flowchart TB
+    subgraph Client["Client — browser :3000"]
+        SPA["React 18 + Vite SPA<br/>screening · interview tabs<br/>MediaRecorder capture + playback"]
+    end
+    subgraph Proxy["Vite dev server"]
+        PROXY["same-origin /api proxy :8000"]
+    end
+    subgraph Backend["FastAPI backend :8000"]
+        direction LR
+        API["API routes<br/>screening · interviews · voice"]
+        RAG["RAG services<br/>resume_parser · scoring<br/>embeddings · vector_store"]
+        ENG["Interview engine<br/>LangGraph state machine<br/>checkpointing · events"]
+        AIB["AI boundary core/ai.py<br/>parse_structured"]
+        VOICE["voice.py<br/>async STT / TTS"]
+        EMBX["local MiniLM 384-d"]
+        VSX["vector_store httpx v2"]
+    end
+    subgraph Stores["Data stores"]
+        direction LR
+        MYSQL[("MySQL 8<br/>domain · state · events")]
+        CHROMA[("ChromaDB<br/>resume-chunks")]
+    end
+    subgraph External["AI providers — free stack"]
+        direction LR
+        GROQ["Groq endpoint<br/>gpt-oss-120b LLM<br/>whisper-large-v3 STT"]
+        EDGE["edge-tts<br/>keyless TTS"]
+    end
+
+    SPA -->|"same-origin /api"| PROXY -->|"HTTP"| API
+    API --> RAG
+    API -->|"start / answer"| ENG
+    API --> VOICE
+    RAG --> AIB
+    ENG -->|"one call per node"| AIB
+    AIB -->|"chat.completions + JSON schema"| GROQ
+    RAG --> EMBX
+    EMBX --> VSX --> CHROMA
+    RAG --> MYSQL
+    ENG -.->|"state + buffered events"| MYSQL
+    API -->|"NullPool"| MYSQL
+    VOICE -->|"multipart STT"| GROQ
+    VOICE -->|"async stream"| EDGE
