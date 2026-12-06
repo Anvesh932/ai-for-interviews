@@ -35,3 +35,8 @@ Thumbs.db
 tmp/
 uploads/
 chroma_data/
+
+# graphify working files (keep outputs, ignore intermediates)
+.graphify_*.json
+graphify-out/cache/
+graphify-out/obsidian/

@@ -38,6 +38,12 @@ Smoke test: `curl http://localhost:8000/ready` →
 Docs: [architecture](docs/architecture.md) · design decisions, port map,
 request flow, and the reasoning behind every infrastructure choice.
 
+Knowledge graph: [graphify-out/graph.html](graphify-out/graph.html) · an interactive
+map of the whole repo (1,009 nodes — code, docs, specs, infra — clustered into
+communities), with [GRAPH_REPORT.md](graphify-out/GRAPH_REPORT.md) listing hub
+abstractions and cross-community bridges. Regenerate with the
+[graphify](https://github.com/Graphify-Labs/graphify) tool.
+
 ## What works today
 
 - **Screening pipeline (resume bullet 1):** create a job, create a candidate, upload a
